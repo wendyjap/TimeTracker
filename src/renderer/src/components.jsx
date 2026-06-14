@@ -1,14 +1,34 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { I } from './icons.jsx';
-import { fmtDur, fmtTime, entrySecs } from './lib.js';
+import { fmtDur, fmtTime, dateInput, entrySecs, blurOnEnter } from './lib.js';
+import { DatePicker } from './DatePicker.jsx';
 
 /* ============================ TimerBar ============================ */
-export function TimerBar({ running, now, recent, onStart, onStop, onDesc }) {
+export function TimerBar({ running, now, recent, onStart, onStop, onDesc, onEditTime, onEditDate }) {
   const [draft, setDraft] = useState('');
+  const todayStr = () => dateInput(new Date().toISOString());
+  const nowHHMM = () => fmtTime(new Date().toISOString());
+  const [customDate, setCustomDate] = useState(todayStr);
+  const [customTime, setCustomTime] = useState(nowHHMM);
+  const [dtTouched, setDtTouched] = useState(false);
+  const [runDate, setRunDate] = useState(() => running ? dateInput(running.start) : '');
+  const [runTime, setRunTime] = useState(() => running ? fmtTime(running.start) : '');
+  useEffect(() => {
+    if (running) { setRunDate(dateInput(running.start)); setRunTime(fmtTime(running.start)); }
+  }, [running?.start]);
+
   const elapsed = running ? entrySecs(running, now) : 0;
+  const resetNow = () => { setCustomDate(todayStr()); setCustomTime(nowHHMM()); setDtTouched(false); };
+
   const start = () => {
-    onStart(draft);
+    let isoStart = null;
+    if (dtTouched) {
+      const d = new Date(customDate + 'T' + customTime + ':00');
+      if (!isNaN(d.getTime())) isoStart = d.toISOString();
+    }
+    onStart(draft, isoStart);
     setDraft('');
+    resetNow();
   };
 
   return (
@@ -20,7 +40,10 @@ export function TimerBar({ running, now, recent, onStart, onStop, onDesc }) {
         value={running ? running.description : draft}
         onChange={(e) => (running ? onDesc(e.target.value) : setDraft(e.target.value))}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && !running) start();
+          if (e.key === 'Enter') {
+            if (!running) start();
+            e.currentTarget.blur();
+          }
         }}
       />
       <datalist id="recent-desc">
@@ -28,12 +51,30 @@ export function TimerBar({ running, now, recent, onStart, onStop, onDesc }) {
           <option key={r} value={r} />
         ))}
       </datalist>
-      {running ? (
-        <span className="runtag" style={{ marginRight: 4 }}>
-          <span className="pulse" />
-          Running
-        </span>
-      ) : null}
+
+      <div className="bar-divider" />
+
+      <div className="bar-dt">
+        <span className="dt-label">Start</span>
+        {running ? (
+          <>
+            <DatePicker value={runDate} onChange={(v)=>{ setRunDate(v); onEditDate(running.id, v); }} />
+            <input className="etime" value={runTime}
+              onChange={(ev) => setRunTime(ev.target.value)}
+              onBlur={() => onEditTime(running.id, 'start', runTime)}
+              onKeyDown={(ev) => ev.key === 'Enter' && ev.target.blur()} />
+          </>
+        ) : (
+          <>
+            <DatePicker value={customDate} onChange={(v)=>{ setCustomDate(v); setDtTouched(true); }} />
+            <input className="etime" value={customTime}
+              onChange={(ev) => { setCustomTime(ev.target.value); setDtTouched(true); }}
+              onKeyDown={blurOnEnter} />
+            {dtTouched && <button className="nowbtn" onClick={resetNow}>↺ now</button>}
+          </>
+        )}
+      </div>
+
       <span className={'elapsed' + (running ? '' : ' idle')}>{fmtDur(elapsed)}</span>
       {running ? (
         <button className="startbtn stop" onClick={onStop} title="Stop">
@@ -49,7 +90,7 @@ export function TimerBar({ running, now, recent, onStart, onStop, onDesc }) {
 }
 
 /* ============================ DayGroup / EntryRow ============================ */
-export function DayGroup({ g, now, onEditDesc, onEditTime, onDel, onDup }) {
+export function DayGroup({ g, now, onEditDesc, onEditTime, onEditDate, onDel, onDup }) {
   return (
     <div className="daygroup">
       <div className="dayhead">
@@ -67,6 +108,7 @@ export function DayGroup({ g, now, onEditDesc, onEditTime, onDel, onDup }) {
             now={now}
             onEditDesc={onEditDesc}
             onEditTime={onEditTime}
+            onEditDate={onEditDate}
             onDel={onDel}
             onDup={onDup}
           />
@@ -76,17 +118,21 @@ export function DayGroup({ g, now, onEditDesc, onEditTime, onDel, onDup }) {
   );
 }
 
-function EntryRow({ e, now, onEditDesc, onEditTime, onDel, onDup }) {
+function EntryRow({ e, now, onEditDesc, onEditTime, onEditDate, onDel, onDup }) {
   const live = e.end === null;
   const secs = entrySecs(e, now);
   const [start, setStart] = useState(fmtTime(e.start));
   const [end, setEnd] = useState(e.end ? fmtTime(e.end) : '');
+  const [date, setDate] = useState(dateInput(e.start));
   useEffect(() => {
     setStart(fmtTime(e.start));
   }, [e.start]);
   useEffect(() => {
     setEnd(e.end ? fmtTime(e.end) : '');
   }, [e.end]);
+  useEffect(() => {
+    setDate(dateInput(e.start));
+  }, [e.start]);
 
   return (
     <div className="entry">
@@ -96,8 +142,12 @@ function EntryRow({ e, now, onEditDesc, onEditTime, onDel, onDup }) {
         placeholder="(no description)"
         value={e.description}
         onChange={(ev) => onEditDesc(e.id, ev.target.value)}
+        onKeyDown={blurOnEnter}
       />
       <div className="timepair">
+        {!live && (
+          <DatePicker value={date} onChange={(v)=>{ setDate(v); onEditDate(e.id, v); }} />
+        )}
         <input
           value={start}
           onChange={(ev) => setStart(ev.target.value)}
@@ -173,7 +223,7 @@ export function Settings({ db, setDb, replaceDb, flash }) {
       <div className="fieldgrid">
         <div className="field full">
           <label>Business name</label>
-          <input value={s.business.name} onChange={(e) => set(['settings', 'business', 'name'], e.target.value)} />
+          <input value={s.business.name} onChange={(e) => set(['settings', 'business', 'name'], e.target.value)} onKeyDown={blurOnEnter} />
         </div>
         <div className="field full">
           <label>Business address</label>
@@ -185,7 +235,7 @@ export function Settings({ db, setDb, replaceDb, flash }) {
       <div className="fieldgrid">
         <div className="field full">
           <label>Client name</label>
-          <input value={c.name} onChange={(e) => set(['client', 'name'], e.target.value)} />
+          <input value={c.name} onChange={(e) => set(['client', 'name'], e.target.value)} onKeyDown={blurOnEnter} />
         </div>
         <div className="field full">
           <label>Client address</label>
@@ -203,6 +253,7 @@ export function Settings({ db, setDb, replaceDb, flash }) {
               type="number"
               value={s.hourlyRate}
               onChange={(e) => set(['settings', 'hourlyRate'], Number(e.target.value))}
+              onKeyDown={blurOnEnter}
             />
           </div>
         </div>

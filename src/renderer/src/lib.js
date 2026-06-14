@@ -73,3 +73,11 @@ export function monthRange() {
   const to = new Date(n.getFullYear(), n.getMonth() + 1, 0);
   return [dateInput(from.toISOString()), dateInput(to.toISOString())];
 }
+
+// Press Enter to commit & drop focus (gives a clear "applied" feel). Skips textareas.
+export const blurOnEnter = (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    e.currentTarget.blur();
+  }
+};

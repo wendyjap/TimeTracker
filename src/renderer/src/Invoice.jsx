@@ -8,8 +8,10 @@ import {
   longDate,
   billMinutes,
   entrySecs,
-  monthRange
+  monthRange,
+  blurOnEnter
 } from './lib.js';
+import { DatePicker } from './DatePicker.jsx';
 
 const esc = (s) =>
   String(s ?? '')
@@ -333,15 +335,15 @@ export function InvoiceModal({ db, setDb, now, onClose, flash }) {
           <div className="rangerow">
             <div className="field" style={{ flex: '0 0 130px' }}>
               <label>Invoice no.</label>
-              <input value={invNo} onChange={(e) => setInvNo(e.target.value)} />
+              <input value={invNo} onChange={(e) => setInvNo(e.target.value)} onKeyDown={blurOnEnter} />
             </div>
             <div className="field">
               <label>From</label>
-              <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+              <DatePicker className="field-dp" value={from} onChange={setFrom} />
             </div>
             <div className="field">
               <label>To</label>
-              <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+              <DatePicker className="field-dp" value={to} onChange={setTo} />
             </div>
           </div>
           <div className="preset">
@@ -369,12 +371,13 @@ export function InvoiceModal({ db, setDb, now, onClose, flash }) {
             ) : (
               extrasInRange.map((x) => (
                 <div className="extra-row" key={x.id}>
-                  <input className="xdate" type="date" value={x.date} onChange={(e) => editExtra(x.id, { date: e.target.value })} />
+                  <DatePicker className="xdate-dp" value={x.date} onChange={(v)=>editExtra(x.id,{date:v})} />
                   <input
                     className="xdesc"
                     placeholder="Description (e.g. Stock photos)"
                     value={x.description}
                     onChange={(e) => editExtra(x.id, { description: e.target.value })}
+                    onKeyDown={blurOnEnter}
                   />
                   <input
                     className="xamt"
@@ -382,6 +385,7 @@ export function InvoiceModal({ db, setDb, now, onClose, flash }) {
                     placeholder="0"
                     value={x.amount}
                     onChange={(e) => editExtra(x.id, { amount: Number(e.target.value) })}
+                    onKeyDown={blurOnEnter}
                   />
                   <button className="iconbtn danger xdel" onClick={() => delExtra(x.id)} title="Remove">
                     {I.trash}
